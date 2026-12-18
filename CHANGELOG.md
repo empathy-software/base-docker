@@ -2,6 +2,54 @@
 # Changelog
 
 
+## [2.1.0] - 2026-12-18
+
+### Added
+
+- FrankenPHP as the default app container image (`franken-dev-wnode`), including quickstart support
+- Multiple Compose files pattern: base `docker-compose.yml` plus optional project `docker-compose.partial.yml`
+- Caddy reverse-proxy install from GitHub releases (avoids expired apt-key failures) with optional HTTP basic auth
+- Playwright MCP container on the local stack so an LLM can open and drive the dev site; boot ensures `/tmp/playwright-mcp` is writable
+- Bootstrap 5 quickstart / theming path for Empathy blog and related templates
+- Optional Fish shell provisioning for Vagrant
+- ARM64 auto-detection for Pi / Apple Silicon image selection
+- Test / PaaS track: Jenkins init hardening (plugin wait, script approvals, skip jobs with no status), Tailscale on proxy with configurable host username and hostname pinning
+- AWS CloudFormation substrate (`infra/aws`) for proxy + test hosts, plus `fetch-keypair.sh` for PEM retrieval into Ansible vault
+- Global MySQL service on the test Compose stack
+- Named Docker volumes and clearer docker-user / host UID·GID handling for multi-user machines
+
+### Changed
+
+- Partials templating cleaned up around the multi-file Compose workflow
+- elib-cms quickstart refactor and Remix/FE boot build fixes (including Vagrant `node_modules` edge cases)
+- bdcli install path supports pre-release downloads; SSH/bdcli setup simplified
+- System-wide container stop and git `safe.directory` / config handling for multi-user hosts
+- Test host sizing notes / free-tier-oriented instance choice (4 GiB)
+
+### Fixed
+
+- Skip database wait and tooling commands when a project partial removes those services
+- Cache host wiring across partials
+- Compose host UID/GID handling in Ansible
+- Nginx / synced-folder / Windows Vagrant fixes
+- Prevent generic default database names
+- Smarter hostname regex so Tailscale-like suffixes do not break host parsing
+- Env-file handling that could leave Remix restarting incorrectly
+- Assorted FE quickstart polish (lightbox, preview, blog accents, footer)
+
+### Notes
+
+- Changelog was missing **2.0.4** (roles-only tag); that release is recorded below for continuity
+- See `docs/RELEASE-2.1.0.md` for upgrade and migration notes
+
+
+## [2.0.4] - 2025-09-12
+
+### Fixed
+
+- Vagrant roles dependency pin
+
+
 ## [2.0.3] - 2025-09-10
 
 ### Fixed
