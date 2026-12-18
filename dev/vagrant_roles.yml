@@ -7,6 +7,6 @@
   gather_facts: false
   tasks:
     - name: install roles
-      command: "ansible-galaxy install -r {{ playbook_dir }}/requirements.yml --roles-path {{ playbook_dir }}/roles"
+      command: "ansible-galaxy install -r {{ playbook_dir }}/requirements.yml"
       
 ...

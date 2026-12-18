@@ -1,0 +1,82 @@
+
+
+- hosts: proxy
+  gather_facts: false
+  vars_files:
+    - ~/.config/base-docker/settings.yml
+  tasks:
+    - name: set hostname
+      command:
+        cmd: "hostnamectl set-hostname {{ hosts.proxy_domain }}"
+      
+- hosts: proxy
+  gather_facts: true
+  vars_files:
+    - ~/.config/base-docker/settings.yml
+  tasks:
+    - name: read encrypted values
+      include_vars:
+        file: "~/.config/base-docker/secrets.yml"
+        name: secrets_vals
+    - name: remove caddy apt source signed by an expired key
+      ansible.builtin.file:
+        path: /etc/apt/sources.list.d/caddy-stable.list
+        state: absent
+    - name: join tailscale network
+      ansible.builtin.include_role:
+        name: artis3n.tailscale.machine
+      vars:
+        tailscale_authkey: "{{ secrets_vals.ts_authkey }}"
+
+- hosts: proxy
+  gather_facts: false
+  vars_files:
+    - ~/.config/base-docker/settings.yml
+  tasks:
+    - name: read encrypted values
+      include_vars:
+        file: "~/.config/base-docker/secrets.yml"
+        name: secrets_vals
+    - name: copy install script
+      copy:
+        src: "{{ playbook_dir }}/caddy.sh"
+        dest: "/root/caddy.sh"
+    - name: copy customise script
+      copy:
+        src: "{{ playbook_dir }}/caddy_custom.sh"
+        dest: "/root/caddy_custom.sh"
+    - name: install caddy
+      ansible.builtin.shell:
+        cmd: bash ./caddy.sh
+        chdir: /root
+    - name: gen http pass
+      ansible.builtin.command: "caddy hash-password -p {{ secrets_vals.test_http_pass }}"
+      register: http_pass
+      when:
+        - secrets_vals.test_http_user is defined
+        - secrets_vals.test_http_user | length > 0
+        - secrets_vals.test_http_pass is defined
+        - secrets_vals.test_http_pass | length > 0
+    - name: insert Caddyfile
+      template:
+        src: "{{ playbook_dir }}/env/Caddyfile.j2"
+        dest: "/etc/caddy/Caddyfile"
+        owner: "root"
+        group: "root"    
+    - name: download custom caddy
+      ansible.builtin.get_url:
+        url: https://caddyserver.com/api/download?os=linux&arch=amd64&p=github.com%2Fcaddy-dns%2Fcloudflare&idempotency=4141828357875
+        dest: /root/caddy
+    - name: custom caddy
+      ansible.builtin.shell:
+        cmd: . ./caddy_custom.sh
+        chdir: /root
+
+       
+- hosts: control
+  gather_facts: false
+  tasks:
+    - name: remove temp pem file
+      ansible.builtin.file:
+        path: /tmp/private.pem
+        state: absent

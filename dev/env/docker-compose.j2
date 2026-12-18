@@ -1,9 +1,16 @@
 #jinja2: trim_blocks:False
 
 ---
+
+name: base-docker
+
+volumes:
+  npm-cache:
+
 services:
   cache:
     container_name: cache
+    hostname: cache
     image: memcached:1.6.10
 {% if use_arch != 'pi' %}
     platform: linux/x86_64
@@ -12,16 +19,32 @@ services:
       - 11211:11211
   app:
     container_name: app
+    hostname: app
 {% if use_arch != 'pi' %}
     platform: linux/x86_64
 {% endif %}
-    image: registry.gitlab.com/mikejw/empathy/app-php-dev-wnode:{% if use_arch == 'pi' %}arm64{% else %}php84{% endif +%}
+    image: registry.gitlab.com/mikejw/empathy/franken-dev-wnode:{% if use_arch == 'pi' %}arm64{% else %}latest{% endif +%}
     environment:
       - VIRTUAL_HOST={{ use_host }}
       - VIRTUAL_PORT=80
+      - CACHE_HOST=cache
     volumes:
       - {{ code_dir }}/{{ use_project }}:/var/www/project
       - /etc/localtime:/etc/localtime:ro
+      - npm-cache:/tmp/npm-cache
+    user: "${UID}:${GID}"  
+
+  tooling:
+    image: registry.gitlab.com/mikejw/empathy/franken-dev-wnode:{% if use_arch == 'pi' %}arm64{% else %}latest{% endif +%}
+    entrypoint: sh
+    user: "${UID}:${GID}"
+    working_dir: /var/www/project
+    volumes:
+      - {{ code_dir }}/{{ use_project }}:/var/www/project
+      - /etc/localtime:/etc/localtime:ro
+      - npm-cache:/tmp/npm-cache
+    environment:
+      HOME: /var/www/project  
 
   # TODO: add log rotation
   app-log:
@@ -48,6 +71,47 @@ services:
       - MYSQL_DATABASE=project
     ports:
       - 3306:3306
+
+  # Headless Chromium with an MCP server on http://127.0.0.1:8931/mcp.
+  # The browser reaches the dev sites through the host proxy.
+  playwright-mcp:
+    container_name: playwright-mcp
+    image: mcr.microsoft.com/playwright/mcp
+    init: true
+    stdin_open: true
+    shm_size: "2gb"
+    entrypoint: ["node", "/app/cli.js"]
+    command:
+      - --headless
+      - --browser
+      - chromium
+      - --no-sandbox
+      - --port
+      - "8931"
+      - --host
+      - 0.0.0.0
+      - --allowed-hosts
+      - "*"
+      - --shared-browser-context
+      - --image-responses
+      - allow
+      - --output-dir
+      - /output
+    ports:
+      - "127.0.0.1:8931:8931"
+    # main_boot.yml sets this directory to mode 1777 via Docker.
+    # A missing path is created as root:root 0755, which uid 1000 cannot write.
+    volumes:
+      - /tmp/playwright-mcp:/output
+    extra_hosts:
+      - "www.dev.org:host-gateway"
+      - "cms.dev.org:host-gateway"
+{% if use_host not in ['www.dev.org', 'cms.dev.org'] %}
+      - "{{ use_host }}:host-gateway"
+{% endif %}
+    depends_on:
+      - proxy
+      - app
 
 
 {{ partial_text }}

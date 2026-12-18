@@ -1,19 +1,20 @@
 
 
+- name: assert vhost.d directory exists
+  ansible.builtin.file:
+    path: "{{ compose_dir }}/env/vhost.d"
+    state: directory
+    mode: '0755'
+
 - name: detect nginx config
   stat:
     path: "{{ compose_dir }}/env/vhost.d/{{ use_host }}_location"
   register: st
-- name: create symbolic link to main nginx config file
-  ansible.builtin.file:
-    src: "{{ playbook_dir }}/env/vhost.d/www.dev.org_location"
-    dest: "{{ playbook_dir }}/env/vhost.d/{{ use_host }}_location"
-    state: link
-  when: use_host != 'www.dev.org' and not st.stat.exists and variable_host != 'node'
- 
+  
 - name: copy file when using 'node'
   copy:
     src: "{{ playbook_dir }}/env/vhost.d/www.dev.org_location"
     dest: "{{ compose_dir }}/env/vhost.d/{{ use_host }}_location"
-  when: use_host != 'www.dev.org' and not st.stat.exists and variable_host == 'node'
+  when: use_host != 'www.dev.org' and not st.stat.exists
+  
 

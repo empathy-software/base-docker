@@ -1,51 +1,101 @@
 
+- block:
+    - name: detect composer
+      stat:
+        path: "{{ code_dir }}/{{ use_project }}/composer.phar"
+      register: st
+    - name: download composer 2.9.2 (pinned)
+      ansible.builtin.get_url:
+        url: https://getcomposer.org/download/2.9.2/composer.phar
+        dest: "{{ code_dir }}/{{ use_project }}/composer.phar"
+      when: not st.stat.exists
+    
+    - name: mark all repos safe in container (system config)
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+      vars:
+        tooling_cmd: "git config --global --add safe.directory '/var/www/project/vendor/*'"
 
-- name: detect composer
-  stat:
-    path: "{{ code_dir }}/{{ use_project }}/composer.phar"
-  register: st
-- name: download composer
-  ansible.builtin.get_url:
-    url: https://getcomposer.org/composer.phar
-    dest: "{{ code_dir }}/{{ use_project }}"
-  when: not st.stat.exists
-- name:  git safe directories
-  shell: docker exec -i -u www-data app  git config --global --add safe.directory '*'
-- name: composer install
-  shell: "docker exec -i -u www-data app php ./composer.phar install -q {{ composer_install_source }}"
-- name: set up app
-  expect:
-    command: docker exec -i -u www-data app php ./vendor/bin/empathy --new_app
-    responses:
-      'Please enter document root': "/var/www/project"
-      'Please enter name': "{{ use_project }}"
-      'Please enter web root': "www.dev.org"
-    echo: true
-  when: operation == "qs"
-- name: add bootstrap theming
-  copy:
-    src: "{{ playbook_dir }}/env/templates/elib-blog/public_html/css/scss/_variables.scss"
-    dest: "{{ code_dir }}/{{ use_project }}/public_html/css/scss/_variables.scss"
-  when: operation == "qs" and template == "elib-blog"
-- name: clear node_modules
-  file:
-    path: "{{ code_dir }}/{{ use_project }}/node_modules"
-    state: absent
-- name: npm install
-  shell: docker exec -i -u www-data app npm install --no-bin-links
-- name: grunt
-  shell: docker exec -i -u www-data app make grunt
-  when: operation == "qs"
-- name: remix
-  block:
-    - name: extract react files
-      ansible.builtin.unarchive:
-        src: "{{ playbook_dir }}/env/templates/elib-cms/react.zip"
-        dest: "{{ code_dir }}/{{ use_project }}"
-    - name: populate build.xml
-      template:
-        src: "{{ playbook_dir }}/env/templates/elib-cms/build.j2"
-        dest: "{{ code_dir }}/{{ use_project }}/build.xml"
-    - name: build react
-      shell: docker exec -i -u www-data app ant remix
-  when: operation == "qs" and template == "elib-cms"  
+
+    - name: composer install
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+      vars:
+        tooling_cmd: "php ./composer.phar install -q {{ composer_install_source }}"
+
+
+    - name: set up app
+      environment: "{{ compose_environment }}"
+      ansible.builtin.expect:
+        command: >-
+          docker compose
+          -f {{ compose_project_dir }}/docker-compose.yml
+          --env-file {{ env_file_path }}
+          --project-directory {{ compose_project_dir }}
+          run --rm {{ tooling_service }}
+          -lc "php ./vendor/bin/empathy --new_app"
+        responses:
+          'Please enter document root': "/var/www/project"
+          'Please enter name': "{{ use_project }}"
+          'Please enter web root': "www.dev.org"
+        echo: true
+      run_once: true
+      when:
+        - operation == "qs"
+        - compose_services is not defined or 'tooling' in compose_services
+
+    - name: add bootstrap theming
+      block:
+        - name: copy variables file  
+          copy:
+           src: "{{ playbook_dir }}/env/templates/elib-blog/public_html/css/scss/_variables.scss.j2"
+           dest: "{{ code_dir }}/{{ use_project }}/public_html/css/scss/_variables.scss"
+        - name: append blog.scss.j2 to end of style.scss
+          ansible.builtin.blockinfile:
+            path: "{{ code_dir }}/{{ use_project }}/public_html/css/scss/style.scss"
+            block: "{{ lookup('file', playbook_dir ~ '/env/templates/elib-blog/public_html/css/scss/blog.scss.j2') }}"
+            insertafter: EOF
+            marker: "/* {mark} ANSIBLE MANAGED BLOCK blog.scss.j2 */"
+          delegate_to: localhost
+          run_once: true     
+      when: operation == "qs" and template == "elib-blog"
+
+    - name: clear node_modules
+      file:
+        path: "{{ code_dir }}/{{ use_project }}/node_modules"
+        state: absent
+
+    - name: npm install
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+      vars:
+        tooling_cmd: "HOME=/tmp npm --cache /tmp/npm-cache install --bin-links=false"
+
+    - name: grunt
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+      vars:
+        tooling_cmd: "HOME=/tmp npm_config_cache=/tmp/npm-cache make grunt"
+      when: operation == "qs"
+
+    - name: remix
+      block:
+        - name: copy react files
+          ansible.builtin.copy:
+            src: "{{ template_repo_cms }}/env/react"
+            dest: "{{ code_dir }}/{{ use_project }}"
+        - name: populate build.xml
+          template:
+            src: "{{ template_repo_cms }}/env/build.j2"
+            dest: "{{ code_dir }}/{{ use_project }}/build.xml"
+        
+        - name: build react
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "HOME=/tmp npm_config_cache=/tmp/npm-cache ant remix"
+
+      when: operation == "qs" and template == "elib-cms"
+
+  vars:
+    compose_project_dir: "{{ compose_dir }}"
+    env_file_path: "{{ lookup('env','HOME') }}/code/{{ use_project }}/.env"
+    tooling_service: tooling
+
+
+

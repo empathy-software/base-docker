@@ -1,0 +1,385 @@
+
+
+span.badge {
+  box-shadow: 0 4px 5px rgba(0, 0, 0, 0.33);
+}
+
+
+:root { --safe-top: env(safe-area-inset-top, 0px); }
+
+
+#blog:not(.centerpage), #about, #admin.preview {
+
+  &, .body-inner {
+    min-height: 100vh;
+    min-height: 100dvh;
+  }
+
+  .terms {
+    display: block;
+  }
+
+  @media (max-width: 991px) {
+    .content {
+      padding-top: 0;
+    }
+
+    h1 {
+      font-size: 2.2rem;
+    }
+    .bottom h1 {
+      font-size: 2rem;
+    }
+
+    .terms {
+      display: flex;
+      flex-direction: column;
+    }
+    .terms span:nth-child(2) {
+      margin-top: 0.9rem;
+    }
+  }
+
+  @media (min-width: 575.98px) {
+    h1 {
+      font-size: 3rem;
+    }
+  }
+  @media (min-width: 990px) {
+    h1 {
+      font-size: 4rem;
+    }
+  }
+
+  &, .body-inner {
+    display: flex;
+    flex-direction: column;
+    justify-content: space-between;
+    background-color: map-get($theme-colors, "light")
+  }
+
+  .top {
+    min-height: 0;
+    flex: 1 1 auto;
+  }
+
+  footer {
+    margin-top: 6rem;
+    background-color: map-get($theme-colors, "dark");
+    color: map-get($theme-colors, "light");
+    font-size: 0.9rem;
+    padding-bottom: 2rem;
+    flex: 0 0 auto;
+  }
+
+  footer .logo {
+    height: 75px;
+    margin-top: 20px;
+  }
+
+  footer .logo h1 {
+    text-shadow: 0 0 10px rgba(255, 255, 255, 0.53);
+    display: inline;
+    color: map-get($theme-colors, "light");
+    text-transform: none;
+    font-family: "Georgia", "times new roman", "serif";
+    font-weight: normal;
+    font-size: 2rem;
+    letter-spacing: -1px;
+    margin: 0;
+  }
+
+  footer .logo h1 a {
+    color: map-get($theme-colors, "light") !important;
+  }
+
+  footer .logo-img {
+    margin-right: 1rem;
+    margin-left: 1rem;
+    height: 75px;
+  }
+
+  footer .about {
+    position: relative;
+    left: 85px;
+    top: -40px;
+    width: 70%;
+  }
+
+  footer .separator-w {
+    width: 100%;
+    height: 1px;
+    max-width: 1400px;
+    opacity: .08;
+    background-color: $white;
+    margin-top: 20px;
+    margin-bottom: 20px;
+  }
+
+  .separator-h {
+    display: inline-block;
+    height: 16px;
+    opacity: .16;
+    margin-left: 20px;
+    margin-right: 20px;
+    width: 2px;
+    background-color: $white;
+  }
+
+  a:hover {
+    text-decoration: none;
+  }
+
+  .nav-wrapper {
+    top: var(--safe-top);
+    position: sticky;
+    padding-top: var(--safe-top);
+    z-index: 1030;
+  }
+
+  .nav-outer {
+    background-color: map-get($theme-colors, "secondary");
+  }
+  .nav-container {
+    padding-left: 0;
+    padding-right: 0;
+  }
+
+  .navbar {
+    background-color: map-get($theme-colors, "secondary");
+    color: $white;
+    margin: 0;
+    width: 100%;
+    img {
+      -webkit-filter: invert(1);
+      filter: invert(1);
+    }
+  }
+
+  /* force floating dropdowns at all sizes */
+  .navbar-nav .dropdown-menu {
+    position: absolute;
+  }
+
+  .navbar-brand {
+    margin-right: 0.5rem;
+  }
+
+  .nav-link {
+    padding-left: 0.5rem !important;
+    padding-right: 0.5rem !important;
+    color: $white !important;
+  }
+
+  .pagination {
+    height: 64px !important;
+    margin: 0;
+    padding-top: 1.2rem;
+  }
+
+  .pagination .page-item a {
+    border: 0;
+    border-radius: 0!important;
+  }
+
+  #blog .pagination .page-item a {
+    width: 140px;
+    padding: 10px 20px;
+    text-align: center;
+    font-size: 1.2rem;
+  }
+
+  .rss a i {
+    display: inline-block;
+    background-color: map-get($theme-colors, "accent1");
+    font-size: 3rem;
+    border-radius: 5px;
+    padding: 0 4px;
+    color: $white;
+    margin-bottom: 2rem;
+    margin-top: 2rem;
+  }
+
+  @media (min-width: 575.98px) {
+    .rss a i {
+      margin-top: 0;
+    }
+  }
+
+  h1, h2 {
+    font-family: "Archivo Narrow", sans-serif;
+    color: map-get($theme-colors, "accent2");
+    text-transform: uppercase;
+    font-weight: bold;
+    line-height: 0.8em;
+  }
+
+  h1 a {
+    color: map-get($theme-colors, "accent2");
+  }
+
+  h1.active a, h1.active a:hover {
+    color: map-get($theme-colors, "accent2");
+  }
+
+  h1 a:hover {
+    color: map-get($theme-colors, "primary");
+    text-decoration: none;
+  }
+
+
+  #blog h2 {
+    margin-top: 3rem;
+  }
+
+  ol, ul {
+    list-style: none;
+  }
+
+  .blog-header .blog-title a {
+    color: map-get($theme-colors, "dark");
+    text-decoration: none;
+  }
+
+  .tag {
+    margin: 0 1% 0 0;
+  }
+  .tag .label-default {
+    background-color: $light;
+  }
+  .tag a {
+    color: #fff;
+    text-decoration: none;
+  }
+  .tag a:hover {
+    text-decoration: underline;
+  }
+  .entry_meta .sep {
+    color: map-get($theme-colors, "secondary");
+  }
+
+
+  .sidebar-module-inset {
+    padding: 15px;
+    background-color: $light;
+    border-radius: 4px;
+  }
+  .sidebar-module-inset p:last-child,
+  .sidebar-module-inset ul:last-child,
+  .sidebar-module-inset ol:last-child {
+    margin-bottom: 0;
+  }
+
+  .sidebar-module {
+    margin-top: 2rem;
+  }
+
+  .sidebar-module .fa {
+    width: 1rem;
+  }
+
+  .blog-sidebar .sidebar-module:first-child {
+    margin-top: 0;
+  }
+
+
+  #archive ul {
+    margin-left: 1rem;
+    padding-left: 0;
+  }
+
+  #categories ul li a, #archive ul li a {
+    color: map-get($theme-colors, "accent1");
+  }
+
+  .blog-post .badge a {
+    text-decoration: none;
+  }
+
+  .blog-post .content {
+    margin-top: 1rem;
+  }
+
+  .blog-post {
+    margin-top: 60px;
+  }
+
+  .blog-post h2 {
+    font-family: "Archivo Narrow", sans-serif;
+  }
+
+  .blog-post h2 a {
+    color: map-get($theme-colors, "dark");
+  }
+
+  .blog-post .content a, .sidebar-module-inset p a {
+    font-weight: bold;
+    text-decoration: underline;
+  }
+
+  .blog-post-title {
+    margin-bottom: 0;
+    font-size: 40px;
+  }
+  .blog-post-meta {
+    margin-bottom: 0;
+    color: #999;
+  }
+
+  .entry_meta {
+    line-height: 1.7rem;
+  }
+
+
+  h1 a {
+    color: map-get($theme-colors, "primary");
+  }
+
+  a {
+    text-decoration: none
+  }
+
+
+  .lightbox .spinner-border { display: none !important; }
+
+  .lightbox {
+    cursor: pointer;
+  }
+
+  .lightbox .ratio {
+    height: 100vh;
+    height: 100dvh;
+  }
+
+  .lightbox .ratio::before {
+    padding-top: 0 !important;   /* kill the aspect-ratio padding hack */
+  }
+
+  .lightbox .ratio > * {
+    height: 100vh;               /* make child fill it too */
+  }
+
+  /* your image sizing */
+  .lightbox img {
+    width: 100vw;
+    height: 100vh;
+    object-fit: contain;         /* keep square */
+    display: block;
+    margin: 0 auto;
+  }
+
+  /* caption becomes overlay instead of layout block */
+  .lightbox .lightbox-caption,
+  .lightbox .carousel-caption {
+    position: absolute;
+    left: 0; right: 0; bottom: 0;
+    z-index: 5;
+    margin: 0;
+    padding: .75rem 1rem;
+    background: rgba(0,0,0,.5);
+    color: #fff;
+    pointer-events: none; /* clicks go through */
+    font-size: 1.4rem;
+  }
+
+}

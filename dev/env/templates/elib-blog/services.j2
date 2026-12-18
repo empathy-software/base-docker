@@ -1,7 +1,6 @@
 <?php
 
 use Empathy\ELib\VCache;
-use Empathy\MVC\Config;
 
 return [
     'ApcuDebug' => true,                                    // disable in prod!
@@ -22,9 +21,16 @@ return [
     ),
     'CacheEnabled' => true,
     'Cache' => function (\DI\Container $c) {
-        $cacheHost = str_replace('db-', 'cache-', Config::get('DB_SERVER'));
-        if ($cacheHost === 'db') {
-            $cacheHost = 'cache';
+        // Prefer CACHE_HOST (compose sets cache / cache{{ stack_id }}).
+        // Fallback: hostname app / app-{id} → cache / cache-{id}.
+        $cacheHost = getenv('CACHE_HOST') ?: '';
+        if ($cacheHost === '') {
+            $hostname = gethostname() ?: '';
+            if (preg_match('/^app(-.+)?$/', $hostname, $m)) {
+                $cacheHost = 'cache' . ($m[1] ?? '');
+            } else {
+                $cacheHost = 'cache';
+            }
         }
         return new VCache($cacheHost, 11211, null, $c->get('CacheEnabled'));
     },

@@ -1,0 +1,26 @@
+---
+- name: base setup
+  hosts: all
+  become: true
+  gather_facts: true
+  vars:
+    bdcli_pub_path: "/tmp/bd-key/latest/key.pub"
+
+  tasks:
+    - name: update apt cache
+      apt:
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: install packages
+      apt:
+        name:
+          - git
+          - curl
+        state: present
+
+    - name: authorize bdcli key for vagrant
+      ansible.builtin.authorized_key:
+        user: vagrant
+        state: present
+        key: "{{ lookup('file', bdcli_pub_path) }}"

@@ -1,15 +1,11 @@
-
 # "cb" = shortened for codebase
 # "qs" = shortened for quick starts
 ---
-
-
 - hosts: "{{ variable_host | default('control') }}"
   vars:
     env: "development"
     branch_id: ""
     host_project_path: ""
-    arch_ini: "arch section=Settings file={{ settings_dir }}/{{ settings_file }}"
     host_ini: "host section=Settings file={{ settings_dir }}/{{ settings_file }}"
     project_ini: "project section=Settings file={{ settings_dir }}/{{ settings_file }}"
     developer_ini: "developer section=Settings file={{ settings_dir }}/{{ settings_file }}"
@@ -18,7 +14,7 @@
     saved_arch: "{{ lookup('ini', arch_ini) }}"
     saved_host: "{{ lookup('ini', host_ini) }}"
     use_project: "{{ cb | default(saved_project, true) }}"
-    use_arch: "{{ 'pi' if (arch_string | default('')) == 'pi' else '' }}"
+    use_arch: "{{ 'pi' if (ansible_architecture == 'aarch64' or ansible_architecture == 'arm64') else '' }}"
     use_host: "{{ saved_host | default('www.dev.org') }}"
     use_developer: "{{ saved_developer | default(false) }}"
     operation: "{{ op | default('none') }}"
@@ -26,8 +22,12 @@
     composer_install_source: "{{ (use_developer) | ternary('--prefer-source', '') }}"
     compose_dir: "{{ '/home/vagrant/files' if (variable_host | default('')) == 'node' else playbook_dir }}"
     control_code_dir: "{{ hostvars['control']['code_dir'] }}"
-  gather_facts: no
+    use_core_ref: "{{ core_ref }}"
+    template_repo_cms: "{{ code_dir }}/{{ use_project }}/vendor/mikejw/elib-cms" 
+  gather_facts: yes
   tasks:
+    - name: resolve compose host identity
+      ansible.builtin.include_tasks: "{{ playbook_dir }}/main_compose_identity.yml"
     - name: install pip packages
       include_tasks: "{{ playbook_dir }}/main_pip.yml"
     - name: boot
@@ -41,7 +41,7 @@
         - name: nginx config
           include_tasks: "{{ playbook_dir }}/main_nginx.yml"
         - name: stop containers
-          include_tasks: "{{ playbook_dir }}/main_stop.yml"
+          include_tasks: "{{ playbook_dir }}/main_stop_system.yml"  
         - name: partials
           include_tasks: "{{ playbook_dir }}/partials.yml"
         - name: populate docker-compose
@@ -60,7 +60,9 @@
           ansible.builtin.wait_for:
             port: 3306
             delay: 20
-            host: "{{ use_host }}"
+            timeout: 300
+            host: 127.0.0.1
+          when: "'db' in compose_services"
         - name: detect build
           stat:
             path: "{{ code_dir }}/{{ use_project }}/vendor"
@@ -79,24 +81,71 @@
             path: "{{ code_dir }}/{{ use_project }}/dump.sql"
           register: stdump
         - name: populate db (dump)
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --mysql populate"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --mysql populate"  
           when: stsetup.stat.exists and stdump.stat.exists
+        
         - name: populate db (setup)
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --mysql setup"
-          when: stsetup.stat.exists and not stdump.stat.exists 
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --mysql setup"  
+          when: stsetup.stat.exists and not stdump.stat.exists
+
+        # fe build
+        - name: remove node_modules directories
+          ansible.builtin.file:
+            path: "{{ item }}"
+            state: absent
+          loop:
+            - "{{ code_dir }}/{{ use_project }}/node_modules"
+            - "{{ code_dir }}/{{ use_project }}/react/node_modules"
+            - "{{ code_dir }}/{{ use_project }}/react/server/node_modules"
+          when: (variable_host | default('')) == 'node'
+
+        - name: npm install
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "HOME=/tmp npm --cache /tmp/npm-cache install --bin-links=false"
+
+        - name: grunt
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "HOME=/tmp npm_config_cache=/tmp/npm-cache make grunt"
+
         - name: check if build file contains remix
-          shell: docker exec -i -u www-data app ant -p | grep remix | wc -l | awk '{ print $1 }'
-          register: hasRemix 
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "ant -p | grep remix | wc -l | awk '{ print $1 }'"
+
+        - name: Set a dynamic variable
+          set_fact:
+            has_remix: "{{ tooling_output.stdout | int == 1 }}"
+
         - name: build react
-          shell: docker exec -i -u www-data app ant remix  
-          when: hasRemix.stdout | int == 1
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "HOME=/tmp npm_config_cache=/tmp/npm-cache ant remix"
+          when: has_remix
+
         - name: restart remix
-          community.docker.docker_compose_v2:
-            project_src: "{{ compose_dir }}"
-            services:
-              - remix
-            recreate: always
-          when: hasRemix.stdout | int == 1  
+          block:
+            - name: check if env file exists
+              ansible.builtin.stat:
+                path: "{{ code_dir }}/{{ use_project }}/.env"
+              register: env_file_stat
+
+            - name: restart container
+              environment: "{{ compose_environment }}"
+              community.docker.docker_compose_v2:
+                project_src: "{{ compose_dir }}"
+                services:
+                  - remix
+                recreate: always
+                files: "{{ compose_files }}"
+                env_files: "{{ env_file_stat.stat.exists | ternary([code_dir ~ '/' ~ use_project ~ '/.env'], omit) }}"
+          when: has_remix
+          
       when: operation == "boot"
     - name: switch
       block:
@@ -105,6 +154,8 @@
       when: operation == "switch"
     - name: qs
       block:
+        - name: nginx config
+          include_tasks: "{{ playbook_dir }}/main_nginx.yml"
         - name: detect dir name
           stat:
             path: "{{ code_dir }}/{{ use_project }}"
@@ -122,20 +173,34 @@
             src: "{{ playbook_dir }}/env/templates/vanilla/composer.j2"
             dest: "{{ code_dir }}/{{ use_project }}/composer.json"
         - name: stop containers
-          include_tasks: "{{ playbook_dir }}/main_stop.yml" 
+          include_tasks: "{{ playbook_dir }}/main_stop_system.yml"     
         - name: partials
-          include_tasks: "{{ playbook_dir }}/partials.yml" 
+          include_tasks: "{{ playbook_dir }}/partials.yml"
         - name: populate docker-compose
           template:
             src: "{{ playbook_dir }}/env/docker-compose.j2"
             dest: "{{ compose_dir }}/docker-compose.yml"
         - name: logging
           include_tasks: "{{ playbook_dir }}/main_logging.yml"
+        - name: create env directory
+          file:
+            path: "{{ code_dir }}/{{ use_project }}/env"
+            state: directory  
+        - name: populate caddyfile
+          template:
+            src: "{{ playbook_dir }}/env/templates/vanilla/env/Caddyfile.j2"
+            dest: "{{ code_dir }}/{{ use_project }}/env/Caddyfile"
+        - name: populate caddyfile
+          template:
+            src: "{{ playbook_dir }}/env/templates/elib-blog/env/Caddyfile.j2"
+            dest: "{{ code_dir }}/{{ use_project }}/env/Caddyfile"
+          when: operation == "qs" and template == "elib-blog"  
+    
         - name: create server directory
           file:
             path: "{{ code_dir }}/{{ use_project }}/react/server"
             state: directory
-          when: template == 'elib-cms'  
+          when: template == 'elib-cms'
         - name: boot containers
           include_tasks: "{{ playbook_dir }}/main_boot.yml"
         - name: install
@@ -147,20 +212,25 @@
       when: operation == "qs"
     - name: qs elib-base template
       block:
-        - name: nginx config
-          include_tasks: "{{ playbook_dir }}/main_nginx.yml"
         - name: populate elib.yml
           template:
             src: "{{ playbook_dir }}/env/templates/elib-base/elib.j2"
             dest: "{{ code_dir }}/{{ use_project }}/elib.yml"
+
         - name: enable elib
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --set_elib"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --set_elib"
+
+
         - name: get installed elibs
-          command: docker exec -i -u www-data app php ./vendor/bin/empathy --get_elibs
-          register: installed_elibs
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --get_elibs"
+
         - name: set installed libs list
           ansible.builtin.set_fact:
-            installed_elibs_list: "{{ installed_elibs.stdout | from_json }}"
+            installed_elibs_list: "{{ tooling_output.stdout | from_json }}"
         - name: 'set file name'
           ansible.builtin.set_fact:
             input_file: 'dd.sql'
@@ -170,12 +240,15 @@
         - name: read dd
           include_tasks: "{{ playbook_dir }}/main_read_files.yml"
           loop: "{{ installed_elibs_list }}"
+
         - name: get dd tables
-          command: docker exec -i -u www-data app php ./vendor/bin/empathy --get_elib_tables
-          register: tables
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --get_elib_tables"
+        
         - name: set table list
           ansible.builtin.set_fact:
-            table_list: "{{ tables.stdout | from_json }}"
+            table_list: "{{ tooling_output.stdout | from_json }}"
         - name: populate setup.sql
           template:
             src: "{{ playbook_dir }}/env/templates/elib-base/setup.j2"
@@ -203,14 +276,27 @@
             input_file: 'setup.sql'
         - name: lint setup
           include_tasks: "{{ playbook_dir }}/main_lint_sql.yml"
+        
         - name: populate db setup
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --mysql setup"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --mysql setup"
+
         - name: admin module
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --inst_mod admin"
-        - name: admin module
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --inst_mod user"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --inst_mod admin"
+
+        - name: user module 
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --inst_mod user"
+            
         - name: clear cache
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --clear_cache"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --clear_cache"        
+      
       when: operation == "qs" and template != "vanilla"
     - name: qs elib-acl template
       block:
@@ -237,16 +323,24 @@
             json:
               name: Empathy\ELib\MVC\Plugin\Acl
               version: "1.0"
+
         - name: assert acl plugin
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --assert_plugin '{{ json | to_json }}'"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --assert_plugin '{{ json | to_json }}'"   
+
         - name: set json view plugin config
           ansible.builtin.set_fact:
             json:
               name: JSONView
               version: "1.0"
               config: '[{ "api": {} }, { "api2": {} }, { "api3": {} }]'
+
         - name: assert json view plugin
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --assert_plugin '{{ json | to_json }}'"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --assert_plugin '{{ json | to_json }}'"  
+
         # modify elib
         - name: open elib config
           slurp:
@@ -274,12 +368,22 @@
           template:
             src: "{{ playbook_dir }}/env/templates/elib-acl/application/admin.j2"
             dest: "{{ code_dir }}/{{ use_project }}/application/admin/admin.php"
+
         - name: generate api module
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --inst_mod api"
-        - name: clear cache 
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --clear_cache"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --inst_mod api"  
+
+        - name: clear cache
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --clear_cache"  
+
         - name: populate db
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --mysql setup"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --mysql setup"  
+
         - name: create module dir api2
           file:
             path: "{{ code_dir }}/{{ use_project }}/application/api2"
@@ -299,107 +403,29 @@
       when: operation == "qs" and template == "elib-acl"
     - name: qs elib-cms template
       block:
-        - name: copy reset css
-          copy:
-            src: "{{ playbook_dir }}/env/templates/elib-cms/public_html/reset.j2"
-            dest: "{{ code_dir }}/{{ use_project }}/public_html/css/reset.css"
-        - name: copy tpl files
-          copy:
-            src: "{{ playbook_dir }}/env/templates/elib-cms/tpl/"
-            dest: "{{ code_dir }}/{{ use_project }}/presentation"
-        - name: set redbean plugin
-          ansible.builtin.set_fact:
-            json:
-              name: Redbean
-              version: "1.0"
-        - name: assert redbean plugin
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --assert_plugin '{{ json | to_json }}'"
-        - name: set site info plugin
-          ansible.builtin.set_fact:
-            json:
-              name: Empathy\ELib\MVC\Plugin\SiteInfo
-              version: "1.0"
-        - name: assert site info plugin
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --assert_plugin '{{ json | to_json }}'"
-        - name: set json view plugin config
-          ansible.builtin.set_fact:
-            json:
-              name: JSONView
-              version: "1.0"
-              config: '[{ "resume": {} }]'
-        - name: assert json view plugin
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --assert_plugin '{{ json | to_json }}'"   
-        - name: create module dir resume
-          file:
-            path: "{{ code_dir }}/{{ use_project }}/application/resume"
-            state: directory
-        - name: populate templateA.php
-          template:
-            src: "{{ playbook_dir }}/env/templates/elib-cms/application/templateA.j2"
-            dest: "{{ code_dir }}/{{ use_project }}/application/resume/templateA.php"
-        - name: populate templateB.php
-          template:
-            src: "{{ playbook_dir }}/env/templates/elib-cms/application/templateB.j2"
-            dest: "{{ code_dir }}/{{ use_project }}/application/resume/templateB.php"
-        - name: populate city2.png
-          copy:
-            src: "{{ playbook_dir }}/env/templates/elib-cms/public_html/city2.png"
-            dest: "{{ code_dir }}/{{ use_project }}/public_html/img/"
-        - name: populate resume.css
-          copy:
-            src: "{{ playbook_dir }}/env/templates/elib-cms/public_html/resume.css"
-            dest: "{{ code_dir }}/{{ use_project }}/public_html/css/"          
-        - name: copy upload profile image
-          ansible.builtin.copy:
-            src: "{{ item }}"
-            dest: "{{ code_dir }}/{{ use_project }}/public_html/uploads/"
-            mode: 0600
-          with_fileglob:
-            - "{{ playbook_dir }}/env/templates/elib-cms/public_html/uploads/*"
-        - name: site info module
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --inst_mod admin"
-        - name: populate services.php
-          template:
-            src: "{{ playbook_dir }}/env/templates/elib-cms/services.j2"
-            dest: "{{ code_dir }}/{{ use_project }}/services.php"
-        - name: set default module
-          ansible.builtin.lineinfile:
-            path: "{{ code_dir }}/{{ use_project }}/config.yml"
-            regexp: 'default_module:'
-            line: "  default_module: resume"
-        - name: set dynamic module
-          ansible.builtin.lineinfile:
-            path: "{{ code_dir }}/{{ use_project }}/config.yml"
-            regexp: 'dynamic_module:'
-            line: "  dynamic_module: resume"
-        - name: set dynamic module default uri
-          ansible.builtin.lineinfile:
-            path: "{{ code_dir }}/{{ use_project }}/config.yml"
-            regexp: 'dynamic_module_default_uri:'
-            line: "  dynamic_module_default_uri: splash"
-        - name: clear cache
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --clear_cache"
-        - name: copy dump file
-          copy:
-            src: "{{ playbook_dir }}/env/templates/elib-cms/dump.sql"
-            dest: "{{ code_dir }}/{{ use_project }}"
-        - name: populate db
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --mysql populate"
-        - name: restart remix
-          community.docker.docker_compose_v2:
-            project_src: "{{ compose_dir }}"
-            services:
-              - remix
-            recreate: always
+        - name: run elib-cms quickstart
+          ansible.builtin.include_tasks: "{{ template_repo_cms }}/env/quickstart.yml"
+          vars:
+            template_repo: "{{ template_repo_cms }}"
       when: operation == "qs" and template == "elib-cms"
     - name: qs elib-blog template
       block:
+
         - name: generate front blog module
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --inst_mod blog"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --inst_mod blog" 
+        
         - name: generate front blog feed module
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --inst_mod feed"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --inst_mod feed" 
+
         - name: populate db
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --mysql setup"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --mysql setup"     
+        
         # modify elib
         - name: open elib config
           slurp:
@@ -436,24 +462,36 @@
           copy:
             src: "{{ playbook_dir }}/env/templates/elib-blog/public_html/htaccess"
             dest: "{{ code_dir }}/{{ use_project }}/public_html/.htaccess"
-        - name: copy public files
-          copy:
+        - name: copy public files except scss
+          ansible.posix.synchronize:
             src: "{{ playbook_dir }}/env/templates/elib-blog/public_html/"
-            dest: "{{ code_dir }}/{{ use_project }}/public_html"
+            dest: "{{ code_dir }}/{{ use_project }}/public_html/"
+            rsync_opts:
+              - "--exclude=css/scss/"
         - name: set redbean plugin
           ansible.builtin.set_fact:
             json:
               name: Redbean
               version: "1.0"
+
+
         - name: assert redbean plugin
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --assert_plugin '{{ json | to_json }}'"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --assert_plugin '{{ json | to_json }}'"    
+
         - name: set site info plugin
           ansible.builtin.set_fact:
             json:
               name: Empathy\ELib\MVC\Plugin\SiteInfo
               version: "1.0"
+        
         - name: assert site info plugin
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --assert_plugin '{{ json | to_json }}'"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --assert_plugin '{{ json | to_json }}'" 
+
+
         - name: disable error handling
           ansible.builtin.lineinfile:
             path: "{{ code_dir }}/{{ use_project }}/config.yml"
@@ -477,14 +515,22 @@
           file:
               path: "{{ code_dir }}/{{ use_project }}/public_html/uploads"
               state: directory
+
         - name: clear cache
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --clear_cache"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --clear_cache" 
+
         - name: copy dump file
           copy:
             src: "{{ playbook_dir }}/env/templates/elib-blog/dump.sql"
             dest: "{{ code_dir }}/{{ use_project }}"
+
         - name: populate db
-          command: "docker exec -i -u www-data app php ./vendor/bin/empathy --mysql populate"
+          ansible.builtin.include_tasks: "{{ playbook_dir }}/main_tooling.yml"
+          vars:
+            tooling_cmd: "php ./vendor/bin/empathy --mysql populate" 
+
       when: operation == "qs" and template == "elib-blog"
 
 

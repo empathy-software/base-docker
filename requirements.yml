@@ -1,0 +1,12 @@
+---
+roles:
+  - src: geerlingguy.docker
+
+collections:
+  - name: community.docker
+  - name: artis3n.tailscale
+
+
+
+
+

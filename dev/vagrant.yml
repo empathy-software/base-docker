@@ -6,6 +6,7 @@
     ansible_become: true
     gh_owner: mikejw
     gh_repo: bdcli
+    gh_use_prerelease: true
     binary_name: bdcli_linux_amd64
     installed_binary_name: bdcli
     node_hosts:
@@ -15,6 +16,8 @@
       - node
   gather_facts: yes
   tasks:
+    - name: use fish
+      include_tasks: "{{ playbook_dir }}/vagrant_fish.yml"
     - name: virtualenv
       include_tasks: "{{ playbook_dir }}/vagrant_virtualenv.yml"
     - name: install pip packaging
@@ -61,6 +64,8 @@
           - unzip
         state: present
         update_cache: yes
+    - name: use fish
+      include_tasks: "{{ playbook_dir }}/vagrant_fish.yml"    
     - name: virtualenv
       include_tasks: "{{ playbook_dir }}/vagrant_virtualenv.yml"
     - name: install pip packaging

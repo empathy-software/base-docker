@@ -12,6 +12,10 @@
     {
       "file": "./docs/raspberrypi.md",
       "title": "Raspberry Pi instructions"
+    },
+    {
+      "file": "./docs/RELEASE-2.1.0.md",
+      "title": "Release 2.1.0 notes"
     }
   ]
 }
