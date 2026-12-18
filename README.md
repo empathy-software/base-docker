@@ -2,154 +2,53 @@
 Base Docker
 ===
 
-About
+What this is
 ---
-Soon to be named something else?
+
+The Docker / Ansible substrate for working on one or more [Empathy](https://github.com/mikejw/empathy) apps: local Compose stacks, quickstarts, proxy/test deploys, and optional AWS platform pieces.
+
+**Day-to-day DX is [bdcli](/docs/bdcli/README.md).** Install and use that CLI for init, boot, switch, quickstart, deploy, secrets, and platform commands. You should not need to run Ansible playbooks by hand for normal development.
+
+Base Docker still provides the playbooks, images, and config layout that bdcli drives. Dependencies (Python 3, virtualenv, Ansible, Docker; AWS CLI for platform commands) are installed through `bdcli init` on a new machine.
 
 
-A local dev environment for working on one *or more* Empathy apps. (See https://github.com/mikejw/empathy.)
+Getting started
+---
 
-For macOS/Linux workstations you must have Docker and Ansible installed on your local machine, however if you are
-on Windows, read the [Windows instructions](./docs/windows.md) before reading the rest of this README, beginning
-at the "Usage" section.
+1. Install [bdcli](https://github.com/mikejw/bdcli/releases) for your platform.
+2. Follow the [bdcli README](/docs/bdcli/README.md) for first-time setup (`bdcli init`, then `boot` / `qs` / `switch` as needed).
+3. On Windows, use the [bdcli Windows setup guide](/docs/bdcli/docs/windows.md) (WSL 2 + Ubuntu + Docker). Do not use the old Vagrant path documented in earlier Base Docker releases.
+
+
+Docs in this repo
+---
+
+| Doc | Status |
+|---|---|
+| [Release 2.1.0 notes](/docs/base-docker/docs/RELEASE-2.1.0.md) | Current — upgrade notes for the Base Docker substrate |
+| [Windows](/docs/base-docker/docs/windows.md) | Points at bdcli; legacy Vagrant instructions removed |
+| [Raspberry Pi](/docs/base-docker/docs/raspberrypi.md) | Points at bdcli; ARM64 is handled by the stack under the hood |
+
+Command reference, site secrets, and Windows install steps live in the **[bdcli docs](/docs/bdcli/README.md)**, not here.
 
 
 Licence
 ---
-Now distributed under an
-MIT license.  See [LICENSE](./LICENSE).
 
-
-Getting starting
----
-
-##### Decide your local hostname:
-
-Decide which local hostname you will be using for development.
-
-The recommended custom hostname is `www.dev.org`.
-
-You might decide to use an IP address instead (useful for testing from another device on your network), 
-`localhost`, or something else entirely.
-
-If you decide to use something other than `www.dev.org`, even if it is an IP address or is another custom hostname,
-make a note of it now.
-
-
-##### Hosts file entry for `www.dev.org` or custom hostname:
-
-Whether you are going with the default hostname `www.dev.org` or something custom, create a `/etc/hosts` file entry for
-it now if it is *not* a system default hostname. (IP address or `localhost`.) `www.dev.org` is being used
-in the following example:
-
-<pre><code class="language-vim">127.0.0.1	localhost www.dev.org
-</code></pre>
-
-##### Virtualenv in `./python`:
-
-Initialise virtualenv within the root directory of `base-docker` on your machine. (E.g. for macOS):
-
-
-<pre><code class="language-bash">brew install virtualenv
-virtualenv ./python
-</code></pre>
-
-
-##### Install `pip` package `packaging`:
-
-This package is a pre-requisite before pip packages can be installed through Ansible.
-
-Install it manually now:
-
-<pre><code class="language-bash">cd ./python/bin
-./pip3 install packaging
-</code></pre>
-
-
-##### Install Anisble galaxy roles/collections:
-
-From the root `base-docker` directory, run the script as follows:
-
-<pre><code class="language-bash">./ansible-install.sh
-</code></pre>
-
-
-Usage
----
-
-##### Initialise config on new machine:
-
-<pre><code class="language-bash">cd dev/ansible
-ansible-playbook ../init.yml
-</code></pre>
-
-This creates settings file for `base-docker` in `~/.config`.
-
-If you are using any hostname other than the default (`www.dev.org`), specify it with the `h` argument. E.g:
-
-<pre><code class="language-bash">cd dev/ansible
-ansible-playbook ../init.yml -e "h=10.0.0.22"
-</code></pre>
-
-
-##### Initialise global `developer` flag:
-
-Running the `init.yml` playbook, by default will disable this global flag. It can be enabled with:
-
-<pre><code class="language-bash">cd dev/ansible
-ansible-playbook ../init.yml -e "dev=true"
-</code></pre>
-
-When enabled, this currently ensures all composer dependencies are cloned (via git) 
-during quickstart templating installs.
-
-
-##### Switch project:
-
-<pre><code class="language-bash">cd dev/ansible
-ansible-playbook ../main.yml -e "op=switch cb=a.ce"
-</code></pre>
-
-In the above example the project found in `~/code/a.ce` will be set as active.
-
-
-##### Boot current project:
-
-<pre><code class="language-bash">cd dev/ansible
-ansible-playbook ../main.yml -e "op=boot"
-</code></pre>
-
-
-##### Quick-start commands:
-
-Boostrap Empathy projects giving target extension template name. Template default is "vanilla" for
-base empathy app with no extensions, (when no argument is provided).  
-
-Others available are "elib-base", "elib-acl", "elib-blog" and "elib-cms".
-
-NB: elib-cms dummy content (database dump data, image upload, footer background image) generated with ChatGPT!
-
-The playbook will fail if codebase path already exists.
-
-<pre><code class="language-bash">cd dev/ansible
-ansible-playbook ../main.yml -e "op=qs cb=myproject tpl=elib-base"
-</code></pre>
+MIT. See [LICENSE](./LICENSE).
 
 
 Caveats
 ---
-The default `app` container has apcu cache enabled for reading `config.yml` files and dependency injection 
-`services.php` definition files.
 
-Restart the app container after making changes to these files.
+The default `app` container caches `config.yml` and DI `services.php` via APCu. After changing those files, clear the cache or restart the app container:
 
-<pre><code class="language-bash">docker stop app
-docker start app
+<pre><code class="language-bash">bdcli cc
+# or
+docker restart app
 </code></pre>
 
-Ansible my have trouble connecting to Docker Desktop on macOS when running docker tasks.  If 
-this happens run this command:
+If Ansible cannot reach Docker Desktop on macOS:
 
 <pre><code class="language-bash">sudo ln -s "$HOME/.docker/run/docker.sock" /var/run/docker.sock
 </code></pre>
-

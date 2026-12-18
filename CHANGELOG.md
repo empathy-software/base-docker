@@ -2,6 +2,18 @@
 # Changelog
 
 
+## [2.1.1] - 2026-12-18
+
+### Changed
+
+- Documentation now treats **bdcli** as the universal DX entrypoint; README / Windows / Raspberry Pi guides redirect to bdcli instead of hand-run Ansible or legacy Vagrant
+- On-site `/docs/...` cross-links for navigation from this site
+
+### Notes
+
+- Docs-only patch. Substrate behaviour unchanged from **2.1.0** — see `docs/RELEASE-2.1.0.md` for upgrade notes
+
+
 ## [2.1.0] - 2026-12-18
 
 ### Added

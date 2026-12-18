@@ -1,17 +1,17 @@
 {
-  "title": "Base-Docker Interactive Dev Environment",
+  "title": "Base Docker",
   "contents": [
     {
       "file": "README.md",
-      "title": "Readme Doc"
+      "title": "Readme"
     },
     {
       "file": "./docs/windows.md",
-      "title": "Windows instructions"
+      "title": "Windows"
     },
     {
       "file": "./docs/raspberrypi.md",
-      "title": "Raspberry Pi instructions"
+      "title": "Raspberry Pi"
     },
     {
       "file": "./docs/RELEASE-2.1.0.md",
