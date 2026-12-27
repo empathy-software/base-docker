@@ -32,7 +32,7 @@
           register: identity_test_dir
           check_mode: false
 
-        - name: exercise compose without inherited identifiers or an env file
+        - name: exercise compose from an env file without exporting UID
           block:
             - name: write minimal compose config
               ansible.builtin.copy:
@@ -44,6 +44,14 @@
                       user: "${UID}:${GID}"
               check_mode: false
 
+            - name: write host identity env file
+              ansible.builtin.copy:
+                dest: "{{ identity_test_dir.path }}/.env"
+                content: |
+                  UID={{ compose_environment.UID }}
+                  GID={{ compose_environment.GID }}
+              check_mode: false
+
             - name: interpolate host identity with compose
               ansible.builtin.command:
                 argv:
@@ -51,10 +59,11 @@
                   - compose
                   - -f
                   - "{{ identity_test_dir.path }}/compose.yml"
+                  - --env-file
+                  - "{{ identity_test_dir.path }}/.env"
                   - config
                   - --format
                   - json
-              environment: "{{ compose_environment }}"
               register: identity_config
               changed_when: false
               check_mode: false
@@ -64,6 +73,17 @@
                 that:
                   - (identity_config.stdout | from_json).services.tooling.user == compose_environment.UID ~ ':' ~ compose_environment.GID
                   - "'variable is not set' not in identity_config.stderr"
+
+            - name: confirm ansible can run a module without exporting UID
+              ansible.builtin.command:
+                argv: [id, -u]
+              changed_when: false
+              register: identity_uid_cmd
+
+            - name: verify module execution still sees the invoking user
+              ansible.builtin.assert:
+                that:
+                  - identity_uid_cmd.stdout == compose_environment.UID | string
           always:
             - name: remove temporary compose directory
               ansible.builtin.file:

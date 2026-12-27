@@ -136,7 +136,6 @@
               register: env_file_stat
 
             - name: restart container
-              environment: "{{ compose_environment }}"
               community.docker.docker_compose_v2:
                 project_src: "{{ compose_dir }}"
                 services:

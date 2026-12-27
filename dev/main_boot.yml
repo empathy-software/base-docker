@@ -65,8 +65,10 @@
     not playwright_output_dir.stat.exists or
     playwright_output_dir.stat.mode != '1777'
 
+# Do not export UID into the Ansible task environment. bash/sh treat UID as
+# readonly, so injecting it makes the module wrapper fail before Compose starts.
+# Compose interpolates ${UID}/${GID} from the project .env written above.
 - name: boot
-  environment: "{{ compose_environment }}"
   community.docker.docker_compose_v2:
     project_src: "{{ compose_dir }}"
     state: present

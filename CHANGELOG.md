@@ -2,6 +2,13 @@
 # Changelog
 
 
+## [2.1.2] - 2026-12-27
+
+### Fixed
+
+- Stop exporting `UID` into Ansible task environments. `bash`/`sh` treat `UID` as readonly, so local boot failed with `UID: readonly variable` before Compose started. Host UID/GID still go into the project `.env`, and every Compose call reads that file.
+
+
 ## [2.1.1] - 2026-12-18
 
 ### Changed

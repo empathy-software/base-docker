@@ -29,10 +29,15 @@
     compose_files: "{{ compose_files + [ partial ] }}"
   when: partial_stat.stat.exists
 
+- name: check if env file exists
+  ansible.builtin.stat:
+    path: "{{ code_dir }}/{{ use_project }}/.env"
+  register: env_file_stat
+
 - name: stop any existing containers
-  environment: "{{ compose_environment }}"
   community.docker.docker_compose_v2:
     project_src: "{{ compose_dir }}"
     state: absent
     files: "{{ compose_files }}"
+    env_files: "{{ env_file_stat.stat.exists | ternary([code_dir ~ '/' ~ use_project ~ '/.env'], omit) }}"
   when: compose_files | length > 0

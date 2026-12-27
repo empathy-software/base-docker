@@ -1,6 +1,8 @@
 ---
 # Query the target host, not the controller or the become user. UID is a shell
 # variable on some systems and is not reliably exported to Compose (e.g. WSL).
+# bash/sh also treat UID as readonly, so do not inject it into Ansible task
+# environments. Write it to the project .env and let Compose read that file.
 - name: read host user identifiers for compose
   ansible.builtin.command:
     argv: [id, "{{ item }}"]
